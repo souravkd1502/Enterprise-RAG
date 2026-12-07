@@ -2,7 +2,11 @@
 
 Folder and module skeleton for FastAPI, Python workers, RabbitMQ, LangChain, LangGraph, Docling, ChromaDB, MinIO, MongoDB, Redis, Langfuse and Ragas.
 
-Runtime configuration, logging, JWT tenant authentication, PDF uploads to MinIO, and tenant-scoped MongoDB document metadata are implemented. See [configuration setup](configs/README.md), [tenant-aware logging](docs/logging.md), [authentication](docs/authentication.md), [document storage](docs/storage.md), and [upload API usage](docs/uploads.md). [Local Compose infrastructure](deploy/docker/README.md) provides MongoDB, ChromaDB, MinIO, Redis, and RabbitMQ. The API serves `/health` and authenticated document upload/metadata routes. RAG ingestion, retrieval, other storage clients, and workers remain placeholders. No dependency lock or API/worker container images are included.
+Runtime configuration, logging, JWT tenant authentication, PDF uploads to MinIO, and tenant-scoped MongoDB document metadata are implemented. See [configuration setup](configs/README.md), [tenant-aware logging](docs/logging.md), [authentication](docs/authentication.md), [document storage](docs/storage.md), and [upload API usage](docs/uploads.md). [Local Compose infrastructure](deploy/docker/README.md) provides MongoDB, ChromaDB, MinIO, Redis, and RabbitMQ. The API serves `/health`, authenticated document upload/metadata routes, and ingestion submission/job status routes. RAG processing, retrieval, other storage clients, and workers remain placeholders. No dependency lock or API/worker container images are included.
+
+Tenant-scoped [ingestion submission and job tracking](docs/ingestion-jobs.md)
+now persist jobs and outbox intents atomically. RabbitMQ dispatch and PDF
+processing remain pending; accepted jobs currently stay queued.
 
 See FEATURES.md for the feature roadmap and docs/architecture.md for flows, persistence ownership and reliability rules.
 

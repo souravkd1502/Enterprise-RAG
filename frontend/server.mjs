@@ -58,6 +58,26 @@ function jsonBody(request) {
   });
 }
 
+async function uploadBody(request) {
+  const limit = 25 * 1024 * 1024 + 64 * 1024;
+  if (!/^multipart\/form-data;\s*boundary=/i.test(request.headers["content-type"] || ""))
+    throw new HttpError(415, "Choose a PDF file to upload.");
+  const declaredTooLarge = Number(request.headers["content-length"]) > limit;
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    request.on("data", (chunk) => {
+      size += chunk.length;
+      if (!declaredTooLarge && size <= limit) chunks.push(chunk);
+      else chunks.length = 0;
+    });
+    request.on("end", () => declaredTooLarge || size > limit
+      ? reject(new HttpError(413, "Choose a PDF no larger than 25 MB."))
+      : resolve(Buffer.concat(chunks)));
+    request.on("error", () => reject(new HttpError(400, "Upload interrupted. Try again.")));
+  });
+}
+
 export async function createFrontend({
   apiBase = process.env.API_BASE_URL || "http://127.0.0.1:8000",
   origin = process.env.FRONTEND_ORIGIN ||
@@ -107,20 +127,20 @@ export async function createFrontend({
     `${cookieName}=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.max(0, Math.floor(seconds))}` +
     (publicUrl.protocol === "https:" ? "; Secure" : "");
 
-  async function callApi(path, body, access) {
+  async function callApi(path, body, access, multipartType) {
     let response;
     try {
       response = await fetchApi(new URL(path, backend), {
         method: body === undefined ? "GET" : "POST",
         headers: {
           Accept: "application/json",
-          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+          ...(body === undefined ? {} : { "Content-Type": multipartType || "application/json" }),
           ...(access ? { Authorization: "Bearer " + access } : {}),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined ? undefined : multipartType ? body : JSON.stringify(body),
         cache: "no-store",
         redirect: "error",
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(multipartType ? 45000 : 10000),
       });
     } catch {
       throw new HttpError(
@@ -129,8 +149,18 @@ export async function createFrontend({
       );
     }
     if (!response.ok) {
+      const resourceMessages = {
+        400: "The document request is invalid. Refresh the list and try again.",
+        403: "Select an accessible workspace before managing documents.",
+        404: "Document or job not found in your accessible workspace.",
+        409: "This document cannot be submitted in its current state.",
+        413: "The PDF exceeds the upload size allowed by the server.",
+        415: "Only PDF files with a valid PDF signature are accepted.",
+        422: "Enter a valid document or job ID and choose a PDF file.",
+      };
       throw new HttpError(
         response.status,
+        (/^\/(documents|jobs)([/?]|$)/.test(path) && resourceMessages[response.status]) ||
         messages[response.status] ||
           "The API is unavailable. Please try again.",
       );
@@ -163,7 +193,7 @@ export async function createFrontend({
   cleanup.unref();
 
   const server = createServer(
-    { requestTimeout: 15000, headersTimeout: 10000 },
+    { requestTimeout: 60000, headersTimeout: 10000 },
     async (request, response) => {
       response.setHeader("Cache-Control", "no-store");
       response.setHeader("X-Content-Type-Options", "nosniff");
@@ -184,6 +214,10 @@ export async function createFrontend({
           return;
         }
         const route = request.method + " " + path;
+        const uuid = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+        const ingestion = request.method === "POST" && path.match(new RegExp(`^/api/documents/(${uuid})/ingestion$`));
+        const jobLookup = request.method === "GET" && path.match(new RegExp(`^/api/jobs/(${uuid})$`));
+        const documentRoute = route === "GET /api/documents" || route === "POST /api/documents" || ingestion || jobLookup;
         const routes = new Set([
           "POST /api/signup",
           "POST /api/login",
@@ -192,7 +226,7 @@ export async function createFrontend({
           "POST /api/select-tenant",
           "POST /api/logout",
         ]);
-        if (!routes.has(route)) throw new HttpError(404, "Page not found.");
+        if (!routes.has(route) && !documentRoute) throw new HttpError(404, "Page not found.");
         if (request.method === "POST") {
           // Check the browser's exact origin before consuming credentials or cookies.
           const expected = publicUrl.protocol + "//" + request.headers.host;
@@ -200,7 +234,7 @@ export async function createFrontend({
             throw new HttpError(403, "Reload this page before submitting.");
         }
         const body =
-          request.method === "POST" ? await jsonBody(request) : undefined;
+          request.method === "POST" && route !== "POST /api/documents" ? await jsonBody(request) : undefined;
         sessionId = request.headers.cookie
           ?.split(";")
           .map((s) => s.trim())
@@ -284,6 +318,20 @@ export async function createFrontend({
                 );
               }
             }
+            if (documentRoute) {
+              if (!session.tokens.tenant_id)
+                throw new HttpError(403, "Open a workspace before managing documents.");
+              if (request.headers["x-workspace-id"] !== session.tokens.tenant_id)
+                throw new HttpError(409, "Your active workspace changed. Reload this page before continuing.");
+              if (route === "POST /api/documents") {
+                return callApi("/documents", await uploadBody(request), session.tokens.access_token, request.headers["content-type"]);
+              }
+              return callApi(
+                ingestion ? `/documents/${ingestion[1]}/ingestion` : jobLookup ? `/jobs/${jobLookup[1]}` : "/documents?limit=100",
+                ingestion ? {} : undefined,
+                session.tokens.access_token,
+              );
+            }
             if (route === "POST /api/tenants") {
               const workspace = await callApi(
                 "/tenants",
@@ -304,7 +352,7 @@ export async function createFrontend({
           result = await work;
         }
         response.writeHead(
-          route === "POST /api/signup" || route === "POST /api/tenants"
+          ingestion ? 202 : route === "POST /api/documents" ? 201 : route === "POST /api/signup" || route === "POST /api/tenants"
             ? 201
             : 200,
           { "Content-Type": "application/json; charset=utf-8" },

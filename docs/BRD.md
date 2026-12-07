@@ -8,7 +8,7 @@
 | Product | Multi-tenant, document-grounded question-answering API |
 | Business owner / approver | To be assigned |
 | Evidence | Repository code, existing roadmap, architecture and implementation guides |
-| Remaining scope | 75 tracked functional features: 58 not implemented, 17 partial |
+| Remaining scope | 75 tracked functional features: 56 not implemented, 19 partial |
 
 ## 1. Executive summary
 
@@ -97,7 +97,7 @@ but the required behavior/policy must still be verified for the selected provide
 | P0 | 37 | Core document-to-answer workflow and controlled-pilot release requirements |
 | P1 | 26 | Enterprise completion, team support and operational/account hardening |
 | P2 | 12 | Optional/decision-dependent enhancements requiring explicit scope approval |
-| **Total** | **75** | **58 not implemented + 17 partial** |
+| **Total** | **75** | **56 not implemented + 19 partial** |
 
 ### In scope
 
@@ -193,7 +193,7 @@ is not a directive to create unnecessary modules or a commitment to that exact A
 
 | ID | Business capability | Priority | Current status | Acceptance criteria | Implementation trace |
 | --- | --- | --- | --- | --- | --- |
-| FR-001 | Asynchronous ingestion submission and job tracking | P0 | Not implemented | Submit an authorized stored PDF once and expose tenant/user-scoped job state and safe failure information. | `src/services/ingestion_service.py`; `src/api/routes/jobs.py` |
+| FR-001 | Asynchronous ingestion submission and job tracking | P0 | Partial: owner-scoped durable submission/status implemented; worker progress and terminal failures pending | Submit an authorized stored PDF once and expose tenant/user-scoped job state and safe failure information. | `src/services/ingestion_service.py`; `src/api/routes/jobs.py` |
 | FR-002 | Docling PDF parsing and OCR policy | P0 | Not implemented | Convert text PDFs into structured content; classify scanned, encrypted, corrupt and unsupported files with explicit outcomes; apply an agreed OCR policy. | `src/ingestion/parsing/docling_parser.py` |
 | FR-003 | Additional document formats | P2 | Not implemented | Upload and parse DOCX and an approved format allowlist with format-specific validation and regression fixtures. | `src/ingestion/connectors`; `src/ingestion/parsing` |
 | FR-004 | Content normalization and source provenance | P0 | Not implemented | Preserve document/version identifiers and page, section and table locators through normalized content. | `src/ingestion/parsing/normalization.py`; `src/ingestion/processing/metadata.py` |
@@ -206,7 +206,7 @@ is not a directive to create unnecessary modules or a commitment to that exact A
 
 | ID | Business capability | Priority | Current status | Acceptance criteria | Implementation trace |
 | --- | --- | --- | --- | --- | --- |
-| FR-009 | Transactional job/outbox intent and dispatch | P0 | Not implemented | Persist job plus publication intent atomically and recover interrupted dispatch without silently losing work. | `src/infrastructure/mongodb/outbox_repository.py`; `src/infrastructure/mongodb/job_repository.py` |
+| FR-009 | Transactional job/outbox intent and dispatch | P0 | Partial: atomic job/outbox creation implemented; dispatch/recovery pending | Persist job plus publication intent atomically and recover interrupted dispatch without silently losing work. | `src/infrastructure/mongodb/outbox_repository.py`; `src/infrastructure/mongodb/job_repository.py` |
 | FR-010 | RabbitMQ connection, topology and confirmed publishing | P0 | Not implemented | Declare durable delivery/retry/dead-letter topology and publish identifier-only messages with publisher confirmation. | `src/infrastructure/rabbitmq` |
 | FR-011 | Ingestion worker consumption and acknowledgements | P0 | Not implemented | Validate job ownership, consume with bounded prefetch/concurrency and acknowledge only after durable stage state. | `src/workers/ingestion_worker.py`; `src/workers/handlers.py` |
 | FR-012 | Bounded retries and dead-letter handling | P0 | Not implemented | Retry eligible failures with backoff, stop poison-message loops and retain terminal failures for investigation. | `src/workers/retry_policy.py`; `src/infrastructure/rabbitmq/topology.py` |

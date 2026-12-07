@@ -2,7 +2,7 @@
 
 Status date: 2026-10-28 (Asia/Calcutta).
 
-**75 tracked features remain: 58 not implemented and 17 partially implemented.**
+**75 tracked features remain: 56 not implemented and 19 partially implemented.**
 They are grouped into 14 areas. This is a count of the explicitly defined functional
 deliverables below, not a count of files, tasks, tests, or a percentage of project completion.
 It includes conditional extensions; it does not mean 75 features are all mandatory for the first release.
@@ -27,8 +27,8 @@ release must also satisfy the BRD's nonfunctional and release gates.
 
 | Area | Remaining | Of which partial |
 | --- | ---: | ---: |
-| Document ingestion | 8 | 0 |
-| Queue and worker reliability | 7 | 0 |
+| Document ingestion | 8 | 1 |
+| Queue and worker reliability | 7 | 1 |
 | Document lifecycle | 9 | 5 |
 | Models and provider controls | 3 | 0 |
 | Retrieval | 6 | 1 |
@@ -41,7 +41,7 @@ release must also satisfy the BRD's nonfunctional and release gates.
 | Evaluation and quality | 4 | 0 |
 | Deployment and operations | 6 | 2 |
 | Local-account enhancements | 5 | 2 |
-| **Total** | **75** | **17** |
+| **Total** | **75** | **19** |
 
 ## Already implemented foundations (excluded from the count)
 
@@ -66,7 +66,7 @@ tenant RAG quotas. A repository soft-delete helper is not end-to-end deletion.
 
 ### Document ingestion (8)
 
-- [ ] **FR-001** Asynchronous ingestion submission and job tracking — P0; not implemented.
+- [ ] **FR-001** Asynchronous ingestion submission and job tracking — P0; partial. Owner-scoped submission/status and duplicate-safe durable acceptance work; worker-driven progress and safe terminal failures remain.
 - [ ] **FR-002** Docling PDF parsing and OCR policy — P0; not implemented.
 - [ ] **FR-003** Additional document formats — P2; not implemented.
 - [ ] **FR-004** Content normalization and source provenance — P0; not implemented.
@@ -77,7 +77,7 @@ tenant RAG quotas. A repository soft-delete helper is not end-to-end deletion.
 
 ### Queue and worker reliability (7)
 
-- [ ] **FR-009** Transactional job/outbox intent and dispatch — P0; not implemented.
+- [ ] **FR-009** Transactional job/outbox intent and dispatch — P0; partial. Atomic job/outbox persistence works; dispatcher, delivery confirmation and interrupted-dispatch recovery remain.
 - [ ] **FR-010** RabbitMQ connection, topology and confirmed publishing — P0; not implemented.
 - [ ] **FR-011** Ingestion worker consumption and acknowledgements — P0; not implemented.
 - [ ] **FR-012** Bounded retries and dead-letter handling — P0; not implemented.
@@ -193,6 +193,6 @@ tenant RAG quotas. A repository soft-delete helper is not end-to-end deletion.
    and local-account/public-registration completion according to rollout scope.
 5. Approved P2 extensions such as hybrid search, advanced agent loops and MFA.
 
-No implementation work was performed to create this inventory. Review the IDs when
+See [ingestion jobs](ingestion-jobs.md) for the current submission milestone. Review the IDs when
 scope changes; update counts and BRD priorities together.
 

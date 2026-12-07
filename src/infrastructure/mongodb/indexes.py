@@ -4,6 +4,18 @@ from pymongo import ASCENDING, DESCENDING, IndexModel
 from pymongo.asynchronous.database import AsyncDatabase
 
 
+async def ensure_job_indexes(database: AsyncDatabase) -> None:
+    """One initial job per document; reindex/version jobs are future scope."""
+    await database["jobs"].create_indexes([
+        IndexModel([("tenant_id", ASCENDING), ("job_id", ASCENDING)], unique=True, name="tenant_job_unique"),
+        IndexModel([("tenant_id", ASCENDING), ("document_id", ASCENDING)], unique=True, name="tenant_document_job_unique"),
+    ])
+    await database["outbox"].create_indexes([
+        IndexModel([("tenant_id", ASCENDING), ("event_id", ASCENDING)], unique=True, name="tenant_outbox_event_unique"),
+        IndexModel([("status", ASCENDING), ("created_at", ASCENDING)], name="outbox_dispatch_pending"),
+    ])
+
+
 async def ensure_document_indexes(database: AsyncDatabase) -> None:
     """Fail startup if required indexes cannot be created; never drop indexes."""
     await database["documents"].create_indexes([

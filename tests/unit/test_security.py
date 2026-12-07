@@ -178,6 +178,7 @@ class AuthenticationTests(unittest.TestCase):
             patch("src.api.main.mongodb_database"),
             patch("src.api.main.minio_object_store"),
             patch("src.api.main.ensure_auth_indexes", new_callable=AsyncMock),
+            patch("src.api.main.ensure_job_indexes", new_callable=AsyncMock),
         ):
             asyncio.run(run())
 

@@ -206,6 +206,7 @@ class AuthServiceTests(_KeyFixture, unittest.IsolatedAsyncioTestCase):
             patch("src.api.main.configure_logging"),
             patch("src.api.main.mongodb_database"), patch("src.api.main.minio_object_store"),
             patch("src.api.main.ensure_auth_indexes", new_callable=AsyncMock) as indexes,
+            patch("src.api.main.ensure_job_indexes", new_callable=AsyncMock),
         ):
             async with app.router.lifespan_context(app):
                 self.assertIsInstance(app.state.auth_service, AuthService)

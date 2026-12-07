@@ -6,7 +6,7 @@ API, authentication, tenant-context, PDF upload/storage, metadata, logging and
 local-infrastructure foundations are implemented. The RAG processing and
 question-answer workflow is not implemented yet.
 
-**75 tracked functional features remain: 58 not implemented and 17 partial.**
+**75 tracked functional features remain: 56 not implemented and 19 partial.**
 Proposed priorities are **37 P0**, **26 P1**, and **12 P2**. P2 items are optional
 or decision-dependent; this is not a count of mandatory first-release features,
 an effort estimate or a completion percentage.
@@ -35,6 +35,6 @@ individual areas now contain both implemented foundations and unfinished work.
 | Evaluation | Ragas evaluation, retrieval recall and ranking metrics, curated golden questions, regression comparisons | evals |
 | Operations | Health/readiness, job status, DLQ replay, reconciliation, retention and backups | api/routes, workers/maintenance_worker, scripts |
 
-Next delivery: durable job/outbox submission and RabbitMQ workers, then Docling parsing, chunking, embeddings and Chroma indexing. Follow with authorized cited QA through a bounded LangGraph flow, tracing and a reviewed evaluation set.
+Durable owner-scoped job submission/status and transactional outbox intent are implemented; see [ingestion jobs](docs/ingestion-jobs.md). Next delivery: outbox dispatch and RabbitMQ workers, then Docling parsing, chunking, embeddings and Chroma indexing. Follow with authorized cited QA through a bounded LangGraph flow, tracing and a reviewed evaluation set.
 
 Next: version-safe reindexing, robust retries/deletion, document ACLs, hybrid search, bounded agentic retrieval and operational tooling. Validate authentication and tenant boundaries before any shared deployment.

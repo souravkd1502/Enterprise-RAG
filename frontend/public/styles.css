@@ -363,6 +363,26 @@ footer span {
     content: "";
   }
 }
+.documents-panel { margin-top: 38px; }
+.documents-panel .account-heading { margin-bottom: 18px; }
+.pipeline-note { padding: 15px 18px; margin: 24px 0; border-left: 3px solid #7c9d8a; background: #edf3ef; color: #486454; font-size: 13px; }
+.document-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.document-tools h3 { margin-top: 0; }
+.document-tools button { margin-top: 17px; }
+.document-library, .job-result { margin-top: 22px; }
+.document-row { display: flex; justify-content: space-between; align-items: center; gap: 18px; border-top: 1px solid #edf1ee; padding: 20px 0; }
+.document-info { min-width: 0; }
+.document-info p { margin: 5px 0; }
+.document-actions { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
+.status-badge { display: inline-block; border-radius: 20px; padding: 3px 10px; font-size: 11px; background: #edf3ef; color: #355b46; }
+.status-badge[data-status="queued"], .status-badge[data-status="pending"] { background: #fbf1d9; color: #785718; }
+.status-badge[data-status="failed"] { background: #fff0ec; color: #984435; }
+.job-result p { margin: 8px 0; overflow-wrap: anywhere; }
+@media (max-width: 650px) {
+  .document-tools { grid-template-columns: 1fr; }
+  .document-row { align-items: flex-start; flex-direction: column; }
+  .documents-panel .account-heading { flex-wrap: wrap; }
+}
 @media (prefers-reduced-motion: reduce) {
   button {
     transition: none;

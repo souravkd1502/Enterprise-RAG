@@ -17,6 +17,7 @@ from src.core.logging import log_context
 from src.core.security import TokenVerifier
 from src.core.tenancy import TenantContext
 from src.services.document_service import DocumentService
+from src.services.ingestion_service import IngestionService
 
 logger = logging.getLogger(__name__)
 bearer = HTTPBearer(auto_error=False, scheme_name="AccessToken",
@@ -31,6 +32,10 @@ def get_document_service(request: Request) -> DocumentService:
 def get_token_verifier(request: Request) -> TokenVerifier:
     """Return the per-process verifier created during application startup."""
     return request.app.state.token_verifier
+
+
+def get_ingestion_service(request: Request) -> IngestionService:
+    return request.app.state.ingestion_service
 
 
 async def authenticate(

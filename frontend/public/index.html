@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>Enterprise RAG · Workspaces</title>
+  <title>Enterprise RAG · Documents</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
@@ -84,6 +84,38 @@
           </form>
         </section>
       </div>
+      <section id="documents-panel" class="documents-panel" aria-labelledby="documents-title" hidden>
+        <div class="account-heading">
+          <div><p class="eyebrow">WORKSPACE KNOWLEDGE</p><h2 id="documents-title">Your documents</h2><p id="document-workspace" class="muted"></p></div>
+          <button id="refresh-documents" class="secondary" type="button">Refresh documents</button>
+        </div>
+        <p class="pipeline-note">Ingestion submissions are saved reliably. Jobs currently stay queued while document processing is being built.</p>
+        <div class="document-tools">
+          <form id="upload-form" class="card">
+            <h3>Upload a PDF</h3>
+            <p class="muted section-description">Upload first, then submit the document for ingestion.</p>
+            <label for="pdf-file">PDF file</label>
+            <input id="pdf-file" name="file" type="file" accept=".pdf,application/pdf" required aria-describedby="upload-help">
+            <small id="upload-help">Up to 25 MB. Your workspace’s server may enforce a lower limit.</small>
+            <button class="primary" type="submit">Upload PDF</button>
+          </form>
+          <form id="job-form" class="card">
+            <h3>Look up a job</h3>
+            <p class="muted section-description">Check a saved job ID in this workspace.</p>
+            <label for="job-id">Job ID</label>
+            <input id="job-id" required placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}">
+            <button class="secondary" type="submit">Check status</button>
+          </form>
+        </div>
+        <div id="job-result" class="card job-result" role="status" aria-live="polite" hidden></div>
+        <div class="card document-library">
+          <div class="section-heading"><h3>Uploaded documents</h3><span id="document-count" class="count">0</span></div>
+          <p class="muted section-description">Your most recent 100 uploads in this workspace. Only your documents are shown.</p>
+          <p id="documents-state" class="muted" role="status" aria-live="polite">Loading documents…</p>
+          <div id="document-list"></div>
+        </div>
+      </section>
+      <p id="select-workspace-note" class="pipeline-note">Open a workspace to upload documents and manage ingestion.</p>
     </section>
   </main>
   <footer>Enterprise RAG <span aria-hidden="true">·</span> Built around your workspace.</footer>

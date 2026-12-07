@@ -2,7 +2,7 @@
 
 Plain HTML, CSS and JavaScript, served by Node.js built-ins. There are no npm
 dependencies, build steps, UI frameworks, external fonts or CDN requests.
-The three browser assets total about 17 KB before compression.
+Account, workspace, PDF upload and ingestion controls share the same UI.
 
 ## Run both applications
 
@@ -56,6 +56,23 @@ The launcher detects that runtime automatically.
 5. Sign in again with the same email/password. Existing memberships are loaded.
    One workspace selects automatically; multiple workspaces require a selection.
 
+### Documents and ingestion
+
+After opening a workspace, the **Your documents** panel shows your latest 100
+uploads. Choose a PDF (up to 25 MB; the API may enforce a lower limit), then select
+**Upload PDF**. Choose **Submit ingestion** beside the uploaded document to create
+its durable job. The job card shows its ID, status and last update.
+
+Use **Check job** to refresh a known job, or paste a saved job ID into **Look up a
+job**. **Refresh documents** reloads the document list. After reloading the page,
+submitting the same pending document retrieves its existing job safely.
+Job details are held only for the current page/workspace; switching workspaces
+clears them. Status checks are manual, without background polling.
+
+Jobs currently remain **queued** because RabbitMQ dispatch and document processing
+are the next backend milestone. Uploading does not automatically submit ingestion.
+See [ingestion jobs](../docs/ingestion-jobs.md) for the backend contract.
+
 The page supports small screens, keyboard controls, browser form validation,
 loading/disabled controls and visible error messages. API errors never echo
 submitted passwords. API connectivity errors allow retry. A failed logout leaves
@@ -75,6 +92,10 @@ needed. FastAPI remains the authority for identity, memberships and permissions.
 | POST /api/tenants | POST /tenants |
 | POST /api/select-tenant | POST /auth/select-tenant, then GET /auth/me |
 | POST /api/logout | POST /auth/logout |
+| GET /api/documents | GET /documents?limit=100 |
+| POST /api/documents | POST /documents (bounded multipart PDF upload) |
+| POST /api/documents/{id}/ingestion | POST /documents/{id}/ingestion |
+| GET /api/jobs/{id} | GET /jobs/{id} |
 
 Access and refresh JWTs stay in Node process memory. The browser receives only
 an opaque random session identifier in an HttpOnly, SameSite=Lax cookie. Nothing
@@ -88,7 +109,10 @@ consumed refresh token. Logout clears the cookie after successful API revocation
 
 The server enforces same-origin POST requests, bounded JSON input, backend
 timeouts, no-store responses, a content security policy and an explicit static
-file allowlist. Logs record fixed session/workspace outcomes and safe failure
+file allowlist. Document requests bind an `X-Workspace-ID` header to the selected
+server-side session workspace, rejecting stale requests after another tab changes
+workspace. JWTs stay on the server for uploads and job requests too.
+Logs record fixed session/workspace outcomes and safe failure
 status codes; they exclude credentials, cookie values, emails and API payloads.
 
 Browser sessions are intentionally held in memory for this small local frontend.
@@ -135,5 +159,4 @@ TEST_FRONTEND_URL=http://localhost:13000 node --test frontend/test/live.test.mjs
 
 The live test creates a random test account and two same-name workspaces. Use a
 disposable database and remove it after testing; never point this test at an
-existing user's database. The UI currently covers account/workspace access;
-invitations, document upload and chat are outside this frontend's scope.
+existing user's database. Invitations and chat are outside this frontend's scope.

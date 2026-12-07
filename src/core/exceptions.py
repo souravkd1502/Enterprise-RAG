@@ -55,3 +55,19 @@ class WorkspaceRequired(AuthError):
 
 class InvitationRejected(AuthError):
     """Invitation is expired, consumed, or does not match the authenticated email."""
+
+
+class IngestionError(Exception):
+    """Safe ingestion API failure."""
+
+
+class JobNotFound(IngestionError):
+    """Missing job or job belonging to another caller."""
+
+
+class IngestionConflict(IngestionError):
+    """Document cannot be submitted in its current state."""
+
+
+class IngestionUnavailable(IngestionError):
+    """Durable job storage is unavailable."""

@@ -15,6 +15,10 @@ from src.api.routes.health import router as health_router
 from src.api.routes.documents import router as documents_router
 from src.api.routes.auth import router as auth_router
 from src.api.routes.tenants import router as tenants_router
+from src.api.routes.jobs import router as jobs_router
+from src.infrastructure.mongodb.job_repository import JobRepository
+from src.services.ingestion_service import IngestionService
+from src.core.exceptions import IngestionError, IngestionConflict, IngestionUnavailable, JobNotFound
 from src.services.access_service import AccessService
 from src.services.tenant_service import TenantService
 from src.infrastructure.mongodb.tenant_repository import TenantRepository
@@ -43,7 +47,7 @@ from src.infrastructure.minio.client import minio_object_store
 from src.services.document_service import DocumentService
 from src.services.auth_service import AuthService
 from src.infrastructure.mongodb.auth_repository import AuthRepository
-from src.infrastructure.mongodb.indexes import ensure_auth_indexes
+from src.infrastructure.mongodb.indexes import ensure_auth_indexes, ensure_job_indexes
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +66,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         repository = AuthRepository(database)
         try:
             await ensure_auth_indexes(database)
+            await ensure_job_indexes(database)
             if settings.auth_mode == "local":
                 migrated = await repository.migrate_legacy_users()
                 if migrated:
@@ -80,6 +85,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.auth_service = auth_service
         app.state.access_service = AccessService(TenantRepository(database))
         app.state.tenant_service = TenantService(TenantRepository(database), settings)
+        app.state.ingestion_service = IngestionService(JobRepository(database))
         app.state.document_service = DocumentService(
             DocumentRepository(database),
             objects,
@@ -95,6 +101,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             del app.state.auth_service
             del app.state.access_service
             del app.state.tenant_service
+            del app.state.ingestion_service
             logger.info("API process stopped")
 
 
@@ -117,6 +124,18 @@ app.include_router(health_router)
 app.include_router(documents_router)
 app.include_router(auth_router)
 app.include_router(tenants_router)
+app.include_router(jobs_router)
+
+
+@app.exception_handler(IngestionError)
+async def ingestion_error_handler(request: Request, error: IngestionError) -> JSONResponse:
+    responses = {
+        JobNotFound: (404, "Job not found"),
+        IngestionConflict: (409, "Document is not eligible for ingestion"),
+        IngestionUnavailable: (503, "Ingestion storage unavailable"),
+    }
+    code, detail = responses.get(type(error), (500, "Ingestion operation failed"))
+    return JSONResponse(status_code=code, content={"detail": detail}, headers={"Cache-Control": "no-store"})
 
 
 @app.exception_handler(AuthError)

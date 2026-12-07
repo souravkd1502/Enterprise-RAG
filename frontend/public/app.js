@@ -3,6 +3,9 @@ const $ = (id) => document.getElementById(id);
 let mode = "login";
 let user = null;
 let busy = false;
+let documentTenant = null;
+let documents = [];
+const jobs = new Map();
 
 function notice(message = "", error = false) {
   $("notice").textContent = message;
@@ -12,6 +15,7 @@ function notice(message = "", error = false) {
 
 function showSignedOut() {
   user = null;
+  resetDocuments();
   $("auth-view").hidden = false;
   $("workspace-view").hidden = true;
   $("auth-form").reset();
@@ -25,15 +29,19 @@ function showSignedOut() {
 }
 
 async function api(path, body) {
+  const multipart = body instanceof FormData;
   let response;
   try {
     response = await fetch(path, {
       method: body === undefined ? "GET" : "POST",
       credentials: "same-origin",
       cache: "no-store",
-      headers: body === undefined ? {} : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
+      headers: {
+        ...(body === undefined || multipart ? {} : { "Content-Type": "application/json" }),
+        ...(/^\/api\/(documents|jobs)(\/|$)/.test(path) ? { "X-Workspace-ID": user?.tenant_id || "" } : {}),
+      },
+      body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
+      signal: AbortSignal.timeout(multipart ? 60000 : 20000),
     });
   } catch {
     throw new Error(
@@ -90,11 +98,119 @@ function renderWorkspaces() {
           tenant_id: workspace.tenant_id,
         });
         renderWorkspaces();
+        await loadDocuments();
         notice(workspace.name + " is now your active workspace.");
       }),
     );
     item.append(info, open);
     $("workspace-list").append(item);
+  }
+  syncDocuments();
+}
+
+function resetDocuments() {
+  documentTenant = null;
+  documents = [];
+  jobs.clear();
+  $("documents-panel").hidden = true;
+  $("document-list").replaceChildren();
+  $("document-count").textContent = "0";
+  $("documents-state").textContent = "Loading documents…";
+  $("job-result").replaceChildren();
+  $("job-result").hidden = true;
+  $("upload-form").reset();
+  $("job-form").reset();
+}
+
+function syncDocuments() {
+  const tenant = user?.tenant_id || null;
+  if (tenant !== documentTenant) resetDocuments();
+  documentTenant = tenant;
+  $("documents-panel").hidden = !tenant;
+  $("select-workspace-note").hidden = Boolean(tenant);
+  $("document-workspace").textContent = user?.workspaces.find((w) => w.tenant_id === tenant)?.name || "";
+}
+
+function textElement(tag, text, className = "") {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  element.className = className;
+  return element;
+}
+
+function statusBadge(status) {
+  const badge = textElement("span", status, "status-badge");
+  badge.dataset.status = status;
+  return badge;
+}
+
+function showJob(job) {
+  jobs.set(job.document_id, job);
+  $("job-id").value = job.job_id;
+  $("job-result").replaceChildren(
+    textElement("h3", "Ingestion job"),
+    statusBadge(job.status),
+    textElement("p", "Job ID: " + job.job_id),
+    textElement("p", "Document ID: " + job.document_id, "muted"),
+    textElement("p", "Last updated: " + new Date(job.updated_at).toLocaleString(), "muted"),
+    textElement("p", job.status === "queued"
+      ? "Your submission is saved. Processing will begin once the worker is available."
+      : job.status === "succeeded" ? "Ingestion completed."
+      : job.status === "failed" ? "Ingestion failed. Contact the workspace operator with this job ID."
+      : "The document is being processed.", "muted"),
+  );
+  $("job-result").hidden = false;
+  renderDocuments();
+}
+
+function renderDocuments() {
+  $("document-count").textContent = documents.length;
+  $("document-list").replaceChildren();
+  $("documents-state").textContent = documents.length ? "" : "No documents yet. Upload your first PDF above.";
+  for (const doc of documents) {
+    const row = document.createElement("div");
+    row.className = "document-row";
+    const info = document.createElement("div");
+    info.className = "document-info";
+    info.append(
+      textElement("p", doc.filename, "workspace-name"),
+      textElement("p", `${(doc.size_bytes / 1024).toFixed(1)} KB · ${new Date(doc.created_at).toLocaleDateString()}`, "muted"),
+      textElement("span", doc.document_id, "workspace-id"),
+    );
+    const job = jobs.get(doc.document_id);
+    const actions = document.createElement("div");
+    actions.className = "document-actions";
+    const button = textElement("button", job ? "Check job" : "Submit ingestion", "secondary");
+    button.type = "button";
+    button.setAttribute("aria-label", `${button.textContent}: ${doc.filename}`);
+    if (!job && doc.status !== "pending") button.dataset.unavailable = "true";
+    button.disabled = busy || button.hasAttribute("data-unavailable");
+    button.addEventListener("click", () => perform(async () => {
+      button.textContent = job ? "Checking…" : "Submitting…";
+      try {
+        showJob(job ? await api("/api/jobs/" + job.job_id)
+          : await api(`/api/documents/${doc.document_id}/ingestion`, {}));
+        notice(job ? "Job status updated." : "Ingestion submission saved. Repeated submissions return the same job.");
+      } finally {
+        renderDocuments();
+      }
+    }));
+    actions.append(statusBadge(job?.status || doc.status), button);
+    row.append(info, actions);
+    $("document-list").append(row);
+  }
+}
+
+async function loadDocuments() {
+  syncDocuments();
+  if (!documentTenant) return;
+  $("documents-state").textContent = "Loading documents…";
+  try {
+    documents = await api("/api/documents");
+    renderDocuments();
+  } catch (error) {
+    $("documents-state").textContent = "Could not load documents. Use Refresh documents to try again.";
+    throw error;
   }
 }
 
@@ -105,6 +221,7 @@ async function loadSession() {
     $("auth-view").hidden = true;
     $("workspace-view").hidden = false;
     renderWorkspaces();
+    await loadDocuments();
     return true;
   } catch (error) {
     // A missing session is the normal initial state, not an error banner.
@@ -133,7 +250,7 @@ async function perform(action) {
   } finally {
     busy = false;
     document.querySelectorAll("button").forEach((button) => {
-      button.disabled = button.hasAttribute("data-current");
+      button.disabled = button.hasAttribute("data-current") || button.hasAttribute("data-unavailable");
     });
     document.querySelectorAll("input").forEach((input) => {
       input.disabled = false;
@@ -220,4 +337,35 @@ $("logout").addEventListener("click", () =>
   }),
 );
 $("retry").addEventListener("click", () => perform(loadSession));
+$("refresh-documents").addEventListener("click", () => perform(loadDocuments));
+$("upload-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const file = $("pdf-file").files[0];
+  if (!file || !file.name.toLowerCase().endsWith(".pdf")) return notice("Choose a PDF file.", true);
+  if (file.size === 0 || file.size > 25 * 1024 * 1024) return notice("Choose a nonempty PDF no larger than 25 MB.", true);
+  const body = new FormData();
+  body.append("file", file);
+  perform(async () => {
+    const button = $("upload-form").querySelector("button");
+    button.textContent = "Uploading…";
+    try {
+      const doc = await api("/api/documents", body);
+      $("upload-form").reset();
+      documents = [doc, ...documents.filter((d) => d.document_id !== doc.document_id)].slice(0, 100);
+      renderDocuments();
+      notice("PDF uploaded. Choose Submit ingestion beside the document to queue it.");
+    } finally {
+      button.textContent = "Upload PDF";
+    }
+  });
+});
+$("job-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const id = $("job-id").value.trim();
+  perform(async () => {
+    $("job-result").hidden = true;
+    showJob(await api("/api/jobs/" + encodeURIComponent(id)));
+    notice("Job status updated.");
+  });
+});
 perform(loadSession);

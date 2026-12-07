@@ -17,8 +17,8 @@ async function fixture(t, override) {
   });
   const fake = async (url, options) => {
     const path = url.pathname;
-    const body = options.body ? JSON.parse(options.body) : undefined;
-    calls.push({ path, body, access: options.headers.Authorization });
+    const body = Buffer.isBuffer(options.body) ? options.body : options.body ? JSON.parse(options.body) : undefined;
+    calls.push({ path, body, access: options.headers.Authorization, contentType: options.headers['Content-Type'] });
     const intercepted = await override?.(path, body, tokens);
     if (intercepted) return intercepted;
     let data;
@@ -42,7 +42,7 @@ async function fixture(t, override) {
   const server = await createFrontend({ fetchApi: fake });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); }));
-  const send = (path, { method = 'GET', body, cookie, origin = 'http://localhost:3000' } = {}) =>
+  const send = (path, { method = 'GET', body, cookie, origin = 'http://localhost:3000', workspace, contentType } = {}) =>
     new Promise((resolve, reject) => {
       const payload = typeof body === 'string' ? body : body === undefined ? null : JSON.stringify(body);
       const req = request({
@@ -50,7 +50,8 @@ async function fixture(t, override) {
         headers: {
           Host: 'localhost:3000', Origin: origin,
           ...(cookie ? { Cookie: cookie } : {}),
-          ...(payload === null ? {} : { 'Content-Type': 'application/json' }),
+          ...(workspace ? { 'X-Workspace-ID': workspace } : {}),
+          ...(payload === null ? {} : { 'Content-Type': contentType || 'application/json' }),
         },
       }, (res) => {
         const chunks = [];
@@ -175,4 +176,73 @@ test('backend-revoked access invalidates the browser session immediately', async
   const again = await send('/api/session', { cookie });
   assert.equal(again.status, 401);
   assert.match(again.headers['set-cookie'][0], /Max-Age=0/);
+});
+
+const documentId = '12345678-1234-1234-1234-123456789abc';
+const jobId = 'abcdefab-1234-1234-1234-123456789abc';
+
+test('document proxy forwards uploads, ingestion and jobs without exposing tokens', async (t) => {
+  const job = { job_id: jobId, document_id: documentId, status: 'queued' };
+  const { send, login, calls } = await fixture(t, (path) => {
+    if (path === '/documents') return Response.json([{ document_id: documentId }]);
+    if (path === `/documents/${documentId}/ingestion` || path === `/jobs/${jobId}`) return Response.json(job);
+  });
+  const cookie = await login();
+  assert.equal((await send('/api/documents')).status, 401);
+  assert.equal((await send('/api/documents', { cookie })).status, 403);
+  await send('/api/select-tenant', { method: 'POST', cookie, body: { tenant_id: '1' } });
+  assert.equal((await send('/api/documents', { cookie, workspace: '1' })).status, 200);
+  const payload = '--test-boundary\r\nContent-Disposition: form-data; name="file"; filename="test.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.7\n%%EOF\r\n--test-boundary--\r\n';
+  const uploaded = await send('/api/documents', { method: 'POST', cookie, workspace: '1', body: payload, contentType: 'multipart/form-data; boundary=test-boundary' });
+  assert.equal(uploaded.status, 201);
+  const uploadCall = calls.findLast((c) => Buffer.isBuffer(c.body));
+  assert.equal(uploadCall.body.toString(), payload);
+  assert.equal(uploadCall.contentType, 'multipart/form-data; boundary=test-boundary');
+  const submitted = await send(`/api/documents/${documentId}/ingestion`, { method: 'POST', cookie, workspace: '1', body: {} });
+  assert.equal(submitted.status, 202);
+  assert.deepEqual(submitted.data, job);
+  assert.equal((await send(`/api/jobs/${jobId}`, { cookie, workspace: '1' })).status, 200);
+  assert.doesNotMatch(submitted.text, /private-access|private-refresh/);
+  assert.match(uploadCall.access, /^Bearer private-access-/);
+});
+
+test('document routes enforce workspace binding, origin and exact allowlist', async (t) => {
+  const { send, login, calls } = await fixture(t);
+  const cookie = await login();
+  await send('/api/select-tenant', { method: 'POST', cookie, body: { tenant_id: '2' } });
+  const before = calls.length;
+  assert.equal((await send('/api/documents', { cookie, workspace: '1' })).status, 409);
+  assert.equal((await send('/api/documents', { cookie })).status, 409);
+  assert.equal((await send(`/api/documents/${documentId}/ingestion`, { method: 'POST', cookie, workspace: '2', body: {}, origin: 'https://evil.example' })).status, 403);
+  assert.equal((await send('/api/jobs/not-a-uuid', { cookie, workspace: '2' })).status, 404);
+  assert.equal((await send(`/api/documents/${documentId}/delete`, { method: 'POST', cookie, workspace: '2', body: {} })).status, 404);
+  assert.equal((await send('/api/documents', { method: 'POST', cookie, workspace: '2', body: {} })).status, 415);
+  assert.equal(calls.length, before);
+});
+
+test('document failures use resource-specific safe messages', async (t) => {
+  const { send, login } = await fixture(t, (path) => {
+    if (path.startsWith('/jobs/')) return Response.json({ detail: 'private storage error' }, { status: 404 });
+    if (path.endsWith('/ingestion')) return Response.json({}, { status: 409 });
+  });
+  const cookie = await login();
+  await send('/api/select-tenant', { method: 'POST', cookie, body: { tenant_id: '1' } });
+  const missing = await send(`/api/jobs/${jobId}`, { cookie, workspace: '1' });
+  assert.equal(missing.status, 404);
+  assert.match(missing.data.detail, /Document or job not found/);
+  assert.doesNotMatch(missing.text, /private|Local authentication/);
+  const conflict = await send(`/api/documents/${documentId}/ingestion`, { method: 'POST', cookie, workspace: '1', body: {} });
+  assert.equal(conflict.status, 409);
+  assert.match(conflict.data.detail, /current state/);
+});
+
+test('oversized multipart uploads never reach the API', async (t) => {
+  const { send, login, calls } = await fixture(t);
+  const cookie = await login();
+  await send('/api/select-tenant', { method: 'POST', cookie, body: { tenant_id: '1' } });
+  const before = calls.length;
+  const response = await send('/api/documents', { method: 'POST', cookie, workspace: '1',
+    contentType: 'multipart/form-data; boundary=test', body: 'x'.repeat(25 * 1024 * 1024 + 65537) });
+  assert.equal(response.status, 413);
+  assert.equal(calls.length, before);
 });
